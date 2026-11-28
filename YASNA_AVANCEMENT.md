@@ -48,7 +48,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Validation machine passée : image construite, `up -d --wait` sain (db, api, streamlit), page `http://127.0.0.1:8501` → 200, `/health` de l'API joignable depuis le conteneur streamlit.
 - **Étape 4 terminée et validée (28/11/2026)** :
   - `api/llm.py` : client Mistral — config 100 % env (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_CADRAGE`), appel `/v1/chat/completions`, timeout 30 s, journalisation sans la clé ni les en-têtes ; un modèle par tâche (pattern de la spec, `LLM_MODEL_CADRAGE` pour la phase 1).
-  - `api/main.py` : route `POST /llm/cadrage` — erreurs LLM → 503 générique, jamais de clé dans la réponse ni les journaux.
+  - `api/main.py` : route `POST /llm/cadrage` — erreurs LLM → 503 générique, jamais de clé dans la réponse ni les journaux. Entrée bornée : message limité à 4000 caractères (validation pydantic, rejet 422) — application du skill du dépôt `security-and-hardening` (toute entrée externe validée à la frontière).
   - `api/requirements.txt` : requests 2.32.3 (épinglé) ; Dockerfile corrigé (`COPY . .` — il ne copiait que `main.py`, d'où un crash au démarrage).
   - Points de vigilance de la revue traités : `/health` sans détail psycopg2 dans la réponse (journalisé côté serveur), dollar-quoting du mot de passe dans `01_roles.sh`, `.gitattributes` corrigé (ligne 2 invalide + couverture élargie).
   - Validation machine passée : conteneurs sains, `/health` → 200, `/llm/cadrage` sans clé → 503 avec message clair, appel Mistral avec clé factice → 401 « Invalid API Key » (réseau + format de requête corrects ; reste la clé personnelle dans `.env`).
@@ -57,7 +57,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - La clé API Mistral personnelle à renseigner dans `.env` (`LLM_API_KEY=`) pour rendre la fonctionnalité LLM pleinement opérationnelle.
 - Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
-- L'étape 5 (fiabilisation transverse) n'est pas commencée.
+- L'étape 5 (fiabilisation transverse) n'est pas commencée : elle inclura le durcissement signalé par la revue — conteneurs en utilisateur non-root (ANSSI ARCH-05), headers de sécurité, authentification. À arbitrer aussi : la spec met nginx (TLS + headers) et l'OIDC (Keycloak) dans le périmètre PoC, mais la roadmap étapes 1-5 ne les mentionne pas — créer une étape 6 ou les intégrer à l'étape 5 ?
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
