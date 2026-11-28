@@ -52,14 +52,21 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - `api/requirements.txt` : requests 2.32.3 (épinglé) ; Dockerfile corrigé (`COPY . .` — il ne copiait que `main.py`, d'où un crash au démarrage).
   - Points de vigilance de la revue traités : `/health` sans détail psycopg2 dans la réponse (journalisé côté serveur), dollar-quoting du mot de passe dans `01_roles.sh`, `.gitattributes` corrigé (ligne 2 invalide + couverture élargie).
   - Validation machine passée : conteneurs sains, `/health` → 200, `/llm/cadrage` sans clé → 503 avec message clair, appel Mistral avec clé factice → 401 « Invalid API Key » (réseau + format de requête corrects ; reste la clé personnelle dans `.env`).
+- **Étape 5 terminée et validée (28/11/2026)** :
+  - Relectures finales (skills `code-review-and-quality` + `security-and-hardening`) ; robustesse LLM (réponse non conforme → erreur propre au lieu d'un 500).
+  - Conteneurs en utilisateur non-root `appuser` (ANSSI ARCH-05), vérifié (`id -u` = 1000 sur api et streamlit) ; `.dockerignore` dans les deux images (jamais de `.env` ni de venv dans les contextes de build).
+  - `INSTALL.md` : guide d'installation locale + lien depuis le README.
+  - Pattern secrets vérifié : `.env` jamais apparu dans l'historique git, aucun secret en dur, variables interpolées partout.
 
 ### Pas encore fait
 
 - La clé API Mistral personnelle à renseigner dans `.env` (`LLM_API_KEY=`) pour rendre la fonctionnalité LLM pleinement opérationnelle.
 - Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
-- L'étape 5 (fiabilisation transverse) n'est pas commencée : elle inclura le durcissement signalé par la revue — conteneurs en utilisateur non-root (ANSSI ARCH-05), headers de sécurité, authentification. À arbitrer aussi : la spec met nginx (TLS + headers) et l'OIDC (Keycloak) dans le périmètre PoC, mais la roadmap étapes 1-5 ne les mentionne pas — créer une étape 6 ou les intégrer à l'étape 5 ?
+- L'étape 6 (reverse proxy nginx + authentification OIDC — **ajout lié au développement**, voir roadmap) n'est pas commencée.
 
 ## 3. Roadmap de la phase CONSTRUCTION
+
+> Révision du 28/11/2026 : l'étape 6 est un **ajout lié au développement** — elle découle des points de vigilance de la revue de sécurité (headers, authentification), éléments prévus par la spécification mais absents de la roadmap initiale.
 
 ### Étape 1 (terminée et validée le 28/11/2026) : squelette + API minimale
 
@@ -85,9 +92,23 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Appel à l'API Mistral depuis `api/` (clé API en variable d'environnement, jamais commitée).
 
-### Étape 5 (transverse) : fiabilisation
+### Étape 5 (terminée et validée le 28/11/2026) : fiabilisation
 
-- Relectures, README d'installation, vérification finale du pattern secrets.
+- Relectures complètes (skills du dépôt `code-review-and-quality` + `security-and-hardening`).
+- Durcissement conteneurs : utilisateur `appuser` non-root dans les images api et streamlit (ANSSI ARCH-05), vérifié en machine (`id -u` = 1000) ; `.dockerignore` dans les deux images (jamais de `.env` ni de venv dans les contextes de build).
+- README d'installation : `INSTALL.md` (prérequis, secrets, démarrage, réinitialisation de la base) + lien depuis le README.
+- Vérification finale du pattern secrets : `.env` jamais apparu dans l'historique git, aucun secret en dur dans le code, variables interpolées depuis `.env` partout.
+- Validation machine passée : conteneurs sains, `/health` → 200, page Streamlit → 200.
+
+### Étape 6 (ajout du 28/11/2026 — ajout lié au développement) : reverse proxy nginx + authentification OIDC
+
+Ajout en cours de construction, issu des points de vigilance de la revue (headers de sécurité, authentification) : la spécification met ces éléments dans le périmètre PoC, la roadmap initiale (étapes 1-5) ne les prévoyait pas.
+
+1. Service `nginx` : reverse proxy devant streamlit — TLS (certificat auto-signé pour le PoC), headers de sécurité (CSP, HSTS, X-Frame-Options, X-Content-Type-Options), ports publiés sur 127.0.0.1 uniquement.
+2. Service `keycloak` : authentification OIDC générique — aucun fournisseur codé en dur (production : IdP de l'administration ou ProConnect).
+3. uvicorn derrière le proxy : `--proxy-headers` + `--forwarded-allow-ips`.
+
+**Validation attendue** : page Streamlit accessible en TLS, headers de sécurité présents dans la réponse, connexion OIDC fonctionnelle.
 
 ## 4. Règles de travail (important)
 
@@ -104,5 +125,5 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
-- Travail du 28/11/2026 : étapes 1 à 4 terminées et validées sur la branche de dev `vibe/poc-etapes-1-2-2af435` (rebasée sur `main`, commits de dev uniquement), poussées sur origin. Reste : la clé Mistral dans `.env`, puis l'étape 5 (fiabilisation).
+- Travail du 28/11/2026 : étapes 1 à 5 terminées et validées sur la branche de dev `vibe/poc-etapes-1-2-2af435` (rebasée sur `main`, commits de dev uniquement), poussées sur origin — PR de dev ouverte. Étape 6 (nginx + OIDC, **ajout lié au développement**) planifiée, non commencée.
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
