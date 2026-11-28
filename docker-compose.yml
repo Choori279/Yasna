@@ -53,7 +53,11 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      KC_HOSTNAME_STRICT: "false"
+      # Issuer FIGE sur l'URL vue par le navigateur : Keycloak epingle l'iss
+      # des jetons selon la session de login — sans ce fix, le backchannel
+      # (interne) et le frontchannel (navigateur) donnent deux iss differents.
+      KC_HOSTNAME: https://127.0.0.1:8443
+      KC_HOSTNAME_STRICT: "false"   # accepte les requetes backchannel (Host: keycloak:8080)
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}   # substitue dans le realm JSON a l'import
     volumes:
       - ./keycloak/import:/opt/keycloak/data/import:ro
@@ -78,7 +82,15 @@ services:
         condition: service_healthy
     environment:
       OAUTH2_PROXY_PROVIDER: oidc
-      OAUTH2_PROXY_OIDC_ISSUER_URL: http://keycloak:8080/realms/yasna
+      # Mode manuel (skip discovery) : l'issuer doit etre l'URL VUE PAR LE
+      # NAVIGATEUR (celle epinglee par keycloak dans les jetons), tandis que
+      # les appels reseau (token, jwks, userinfo) passent par le DNS interne.
+      OAUTH2_PROXY_SKIP_OIDC_DISCOVERY: "true"
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://127.0.0.1:8443/realms/yasna
+      OAUTH2_PROXY_LOGIN_URL: https://127.0.0.1:8443/realms/yasna/protocol/openid-connect/auth
+      OAUTH2_PROXY_REDEEM_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/token
+      OAUTH2_PROXY_OIDC_JWKS_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/certs
+      OAUTH2_PROXY_PROFILE_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/userinfo
       OAUTH2_PROXY_CLIENT_ID: yasna-streamlit
       OAUTH2_PROXY_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
       OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET}
