@@ -27,6 +27,9 @@ services:
       DB_NAME: yasna
       DB_USER: yasna_readonly  # compte applicatif minimal, lecture seule (ANSSI BDD-02)
       DB_PASSWORD: ${POSTGRES_READONLY_PASSWORD}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.mistral.ai}      # API Mistral standard (PoC, donnees fictives)
+      LLM_API_KEY: ${LLM_API_KEY:-}                              # cle personnelle dans .env, jamais commitee
+      LLM_MODEL_CADRAGE: ${LLM_MODEL_CADRAGE:-mistral-large-latest}
     depends_on:
       db:
         condition: service_healthy   # l'api ne demarre que quand db repond a son healthcheck
