@@ -8,8 +8,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 2) Puis le code applicatif, qui change plus souvent.
-COPY main.py .
+# 2) Puis tout le code applicatif (main.py + les modules comme llm.py).
+COPY . .
 
 EXPOSE 8000
 
