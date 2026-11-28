@@ -1,0 +1,82 @@
+# Yasna - État du projet et prochaines étapes
+
+> Document de contexte à destination de l'agent de code local. À déposer à la racine du repo (par ex. `CONTEXTE_PROJET.md`) et à maintenir à jour à la fin de chaque session de travail. L'agent doit le lire au démarrage de chaque session.
+
+**Dernière mise à jour : 28/11/2026**
+
+## 1. Vue d'ensemble
+
+Yasna est un PoC (preuve de concept) dont l'objectif est de valider un flux fonctionnel, pas la performance. Le PoC est né d'un besoin social (accompagnement de bénéficiaires) et s'inscrit dans un contexte RGPD : **données de test synthétiques uniquement**.
+
+Architecture cible :
+
+- **API** : FastAPI (Python)
+- **Interface** : Streamlit, branchée sur l'API
+- **Base de données** : PostgreSQL 17 (conteneur Docker)
+- **LLM** : API Mistral (0 calcul lourd local)
+- **Orchestration** : Docker Compose
+
+Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + couche ORM = transférable vers Oracle/SQL Server). Ne pas rouvrir ce choix.
+
+## 2. État d'avancement au 28/11/2026
+
+### Fait
+
+- **Documentation projet poussée sur GitHub** : Brief_Mistral_V2, Document_Projet_v1.3, Specification_Detaillee, References_Techniques, Schemas_Parcours, README, LICENSE, dossier REFERENCES - SECU & RGPD.
+- **Squelette Docker minimal en place** :
+  - `docker-compose.yml` : service `db` (postgres:17-alpine), variable de mot de passe par interpolation `${POSTGRES_PASSWORD}`, volume nommé `pgdata`, publication du port 5432 **sur 127.0.0.1 uniquement** (usage DBeaver, optionnel).
+  - Healthcheck sur `db` : `pg_isready`, avec `interval`/`timeout`/`retries` explicites.
+  - `restart: unless-stopped` sur `db`.
+  - Pattern secrets : `.env` (dans `.gitignore`, jamais commité) + `.env.example` (commité).
+- **Montée en compétences Docker du porteur du projet : terminée et validée** (concepts : images/conteneurs, volumes nommés vs bind mounts, réseau Docker, DNS par nom de service, healthchecks, restart policies, interpolation compose). Ce socle n'est plus à retravailler.
+
+### Pas encore fait
+
+- Aucune ligne de code applicatif : pas de `api/`, pas de `streamlit/`, pas de service `api` dans le compose, pas de schéma SQL initialisé, pas d'appel API Mistral.
+
+## 3. Roadmap de la phase CONSTRUCTION
+
+### Étape 1 (en cours) : squelette + API minimale
+
+1. Arborescence : `api/`, `streamlit/` (vide pour l'instant), vérifier `.gitignore` (`.env` déjà présent).
+2. Service `api` dans le compose : `build: ./api`, `depends_on: db` avec `condition: service_healthy` (premier healthcheck applicatif), port 8000 publié sur 127.0.0.1 uniquement.
+3. FastAPI minimal : route `/health` qui vérifie la connexion à la base via `DB_HOST=db` (DNS interne Docker, ne passe pas par le port publié). Mot de passe uniquement via variable d'environnement.
+4. Dockerfile simple dans `api/` : copier les fichiers de dépendances **avant** le code (cache de couches).
+
+**Validation** : `docker compose config` sans erreur, `docker compose up -d --wait` sain, `curl http://127.0.0.1:8000/health` répond OK.
+
+### Étape 2 : SQL d'initialisation
+
+- Fichier `.sql` dans `/docker-entrypoint-initdb.d/` monté dans `db` : création du schéma métier + rôle applicatif `yasna_readonly` (principe du moindre privilège, cohérent avec le dossier REFERENCES - SECU & RGPD).
+- Données de seed : synthétiques uniquement.
+- Attention : initdb ne s'exécute que sur un volume vierge (`down -v` puis `up` pour rejouer).
+
+### Étape 3 : Streamlit
+
+- Service `streamlit` branché sur l'API (jamais directement sur la base).
+- Port publié sur 127.0.0.1 uniquement.
+
+### Étape 4 : intégration LLM
+
+- Appel à l'API Mistral depuis `api/` (clé API en variable d'environnement, jamais commitée).
+
+### Étape 5 (transverse) : fiabilisation
+
+- Relectures, README d'installation, vérification finale du pattern secrets.
+
+## 4. Règles de travail (important)
+
+- **Le porteur du projet débute** : expliquer chaque fichier créé ou modifié, pas de changement massif non expliqué.
+- Il **lit chaque diff** avant d'accepter : proposer des changements ciblés et lisibles, pas des rewrites complets.
+- Valider machine avant de déclarer une étape finie : `docker compose config` puis `up -d --wait`.
+- Secrets : jamais de mot de passe ni clé en dur. Toujours interpolation compose `${...}` depuis `.env`, `.env` jamais commité.
+- Ports publiés sur `127.0.0.1` uniquement (jamais `0.0.0.0`).
+- Base de données : volume nommé (pas de bind mount) pour des raisons de fsync/permissions/perf.
+- Ne pas supprimer ou réécrire la documentation existante ni le dossier REFERENCES - SECU & RGPD.
+- Commits : petits, message explicite, pas de secret dans l'historique.
+
+## 5. Environnement
+
+- Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
+- Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
+- Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
