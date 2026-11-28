@@ -11,6 +11,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 2) Puis le code applicatif.
 COPY app.py .
 
+# 3) Utilisateur non root (ANSSI ARCH-05) ; home cree pour le cache
+#    de streamlit (~/.streamlit).
+RUN useradd --create-home --shell /usr/sbin/nologin appuser
+USER appuser
+
 EXPOSE 8501
 
 # Streamlit ecoute sur 0.0.0.0 DANS le conteneur (sinon inaccessible) ;

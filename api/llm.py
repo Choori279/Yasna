@@ -68,5 +68,10 @@ def cadrage(message: str) -> str:
         logger.error("LLM : HTTP %s : %s", reponse.status_code, reponse.text[:300])
         raise LLMNonDisponible(f"LLM a repondu HTTP {reponse.status_code}")
 
-    contenu = reponse.json().get("choices", [{}])[0].get("message", {}).get("content", "")
+    try:
+        contenu = reponse.json()["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError) as exc:
+        # reponse non conforme au contrat d'API : erreur propre, pas de 500
+        logger.error("LLM : reponse inattendue : %s", exc)
+        raise LLMNonDisponible("reponse LLM inattendue") from exc
     return contenu

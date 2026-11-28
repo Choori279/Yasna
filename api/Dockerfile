@@ -11,6 +11,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 2) Puis tout le code applicatif (main.py + les modules comme llm.py).
 COPY . .
 
+# 3) Utilisateur non root (ANSSI ARCH-05) : l'application n'a besoin
+#    d'aucun privilege ; /app lui est lisible, c'est suffisant.
+RUN useradd --create-home --shell /usr/sbin/nologin appuser
+USER appuser
+
 EXPOSE 8000
 
 # uvicorn ecoute sur 0.0.0.0 DANS le conteneur (sinon inaccessible).
