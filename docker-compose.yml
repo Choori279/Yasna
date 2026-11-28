@@ -6,10 +6,12 @@ services:
       POSTGRES_USER: yasna
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: yasna
+      POSTGRES_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD}   # passee au script d'init 01_roles.sh
     ports:
     - "127.0.0.1:5432:5432"   # cible: hôte:conteneur → fenêtre visible UNIQUEMENT depuis ton propre PC
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # scripts d'init, executes UNIQUEMENT sur volume vierge
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U yasna -d yasna"]
       interval: 5s
@@ -23,8 +25,8 @@ services:
       DB_HOST: db              # DNS interne Docker : nom du service "db", pas localhost
       DB_PORT: "5432"
       DB_NAME: yasna
-      DB_USER: yasna
-      DB_PASSWORD: ${POSTGRES_PASSWORD}   # meme source que db : une seule variable dans .env
+      DB_USER: yasna_readonly  # compte applicatif minimal, lecture seule (ANSSI BDD-02)
+      DB_PASSWORD: ${POSTGRES_READONLY_PASSWORD}
     depends_on:
       db:
         condition: service_healthy   # l'api ne demarre que quand db repond a son healthcheck
