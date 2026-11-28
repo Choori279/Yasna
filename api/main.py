@@ -4,10 +4,13 @@ Une seule route pour l'instant : /health, qui verifie que l'API
 arrive a se connecter a la base PostgreSQL.
 """
 
+import logging
 import os
 
 import psycopg2
 from fastapi import FastAPI, HTTPException
+
+logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(title="Yasna API")
 
@@ -34,6 +37,8 @@ def health():
     try:
         conn = _db_connection()
     except psycopg2.Error as exc:
-        raise HTTPException(status_code=503, detail=f"base injoignable : {exc}")
+        # detail journalise cote serveur uniquement ; la reponse HTTP reste generique
+        logger.error("sante : base injoignable : %s", exc)
+        raise HTTPException(status_code=503, detail="base injoignable")
     conn.close()
     return {"status": "ok", "database": "ok"}

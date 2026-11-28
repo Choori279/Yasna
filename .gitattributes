@@ -1,4 +1,8 @@
 # Fins de ligne forcees : les scripts executes dans les conteneurs Linux
-doivent etre en LF. Un .sh en CRLF casse le shebang (/bin/bash^M: bad interpreter).
+# doivent etre en LF. Un .sh en CRLF casse le shebang
+# (/bin/bash^M: bad interpreter).
 *.sh text eol=lf
 *.sql text eol=lf
+Dockerfile text eol=lf
+*.py text eol=lf
+streamlit/requirements.txt text eol=lf

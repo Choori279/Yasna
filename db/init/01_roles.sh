@@ -10,8 +10,10 @@ if [ -z "${POSTGRES_READONLY_PASSWORD}" ]; then
     exit 1
 fi
 
+# dollar-quoting ($yasna$...$yasna$) : le mot de passe ne peut pas casser
+# la chaine SQL, meme s'il contenait une apostrophe.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<EOSQL
-CREATE ROLE yasna_readonly LOGIN PASSWORD '${POSTGRES_READONLY_PASSWORD}';
+CREATE ROLE yasna_readonly LOGIN PASSWORD \$yasna\$${POSTGRES_READONLY_PASSWORD}\$yasna\$;
 EOSQL
 
 echo "Role yasna_readonly cree."
