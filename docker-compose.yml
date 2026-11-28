@@ -33,5 +33,15 @@ services:
     ports:
     - "127.0.0.1:8000:8000"   # visible UNIQUEMENT depuis ton propre PC, comme pour db
 
+  streamlit:
+    build: ./streamlit
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000   # DNS interne Docker : nom du service "api"
+    depends_on:
+      - api
+    ports:
+    - "127.0.0.1:8501:8501"   # interface web, visible UNIQUEMENT depuis ton propre PC
+
 volumes:
   pgdata:
