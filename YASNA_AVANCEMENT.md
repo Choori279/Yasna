@@ -29,14 +29,20 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - `restart: unless-stopped` sur `db`.
   - Pattern secrets : `.env` (dans `.gitignore`, jamais commité) + `.env.example` (commité).
 - **Montée en compétences Docker du porteur du projet : terminée et validée** (concepts : images/conteneurs, volumes nommés vs bind mounts, réseau Docker, DNS par nom de service, healthchecks, restart policies, interpolation compose). Ce socle n'est plus à retravailler.
+- **Étape 1 terminée et validée (28/11/2026)** :
+  - `api/` : FastAPI minimal (`main.py`), route `/health` qui vérifie la connexion à la base (200 si OK, 503 sinon), configuration 100 % variables d'environnement.
+  - `api/Dockerfile` : dépendances copiées avant le code (cache de couches) ; `requirements.txt` avec versions épinglées (fastapi 0.115.6, uvicorn 0.34.0, psycopg2-binary 2.9.10), conforme aux Références Techniques.
+  - Service `api` dans le compose : `depends_on: db` avec `condition: service_healthy`, port 8000 publié sur 127.0.0.1 uniquement.
+  - `.env.example` commité (modèle du pattern secrets) ; `.gitignore.txt` corrigé en `.gitignore` (protection de `.env` devenue effective, vérifiée via `git status`).
+  - Validation machine passée : `docker compose config` sans erreur, `up -d --build --wait` sain (db et api), `curl http://127.0.0.1:8000/health` → `{"status":"ok","database":"ok"}`.
 
 ### Pas encore fait
 
-- Aucune ligne de code applicatif : pas de `api/`, pas de `streamlit/`, pas de service `api` dans le compose, pas de schéma SQL initialisé, pas d'appel API Mistral.
+- Pas d'interface Streamlit (dossier `streamlit/` réservé mais vide), pas de schéma SQL initialisé, pas d'appel API Mistral.
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
-### Étape 1 (en cours) : squelette + API minimale
+### Étape 1 (terminée et validée le 28/11/2026) : squelette + API minimale
 
 1. Arborescence : `api/`, `streamlit/` (vide pour l'instant), vérifier `.gitignore` (`.env` déjà présent).
 2. Service `api` dans le compose : `build: ./api`, `depends_on: db` avec `condition: service_healthy` (premier healthcheck applicatif), port 8000 publié sur 127.0.0.1 uniquement.
@@ -79,4 +85,5 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
+- Travail du 28/11/2026 : 5 commits locaux sur la branche `docs/revue-securite-coherence` (gitignore, compose squelette, docs, étape 1, maj de ce document), **non encore poussés** ni fusionnés dans `main`.
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
