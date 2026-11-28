@@ -1,7 +1,8 @@
-"""API Yasna - point d'entree minimal (etape 1 du PoC).
+"""API Yasna (PoC).
 
-Une seule route pour l'instant : /health, qui verifie que l'API
-arrive a se connecter a la base PostgreSQL.
+Routes :
+- /health : sonde API + base (etape 1)
+- /llm/cadrage : appel du modele de cadrage Mistral (etape 4)
 """
 
 import logging
@@ -9,6 +10,9 @@ import os
 
 import psycopg2
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from llm import LLMNonDisponible, cadrage
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -42,3 +46,19 @@ def health():
         raise HTTPException(status_code=503, detail="base injoignable")
     conn.close()
     return {"status": "ok", "database": "ok"}
+
+
+class MessageCadrage(BaseModel):
+    """Corps attendu par la route de cadrage."""
+
+    message: str
+
+
+@app.post("/llm/cadrage")
+def llm_cadrage(message: MessageCadrage):
+    """Appelle le modele de cadrage (donnees fictives du PoC uniquement)."""
+    try:
+        reponse = cadrage(message.message)
+    except LLMNonDisponible as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return {"reponse": reponse}
