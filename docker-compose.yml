@@ -16,5 +16,20 @@ services:
       timeout: 3s
       retries: 5
 
+  api:
+    build: ./api
+    restart: unless-stopped
+    environment:
+      DB_HOST: db              # DNS interne Docker : nom du service "db", pas localhost
+      DB_PORT: "5432"
+      DB_NAME: yasna
+      DB_USER: yasna
+      DB_PASSWORD: ${POSTGRES_PASSWORD}   # meme source que db : une seule variable dans .env
+    depends_on:
+      db:
+        condition: service_healthy   # l'api ne demarre que quand db repond a son healthcheck
+    ports:
+    - "127.0.0.1:8000:8000"   # visible UNIQUEMENT depuis ton propre PC, comme pour db
+
 volumes:
   pgdata:
