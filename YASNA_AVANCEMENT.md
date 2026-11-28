@@ -40,6 +40,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - `db/init/02_schema.sql` : table `beneficiaires` (minimisation RGPD : pas de NIR, pas d'adresse), `GRANT SELECT` uniquement, `default_transaction_read_only = on` et `statement_timeout = 5s` sur le rôle, seed synthétique de 11 lignes (emails @example.org) avec 5 anomalies injectées documentées en fin de fichier — mini liste de référence ; le jeu complet avec CDC PARINDIE reste à construire en phase 2 du parcours.
   - Compose : montage `./db/init:/docker-entrypoint-initdb.d:ro` ; **l'API se connecte maintenant avec `yasna_readonly`** au lieu du superuser (exigence ANSSI BDD-02 du dépôt : compte applicatif distinct, pas de superutilisateur).
   - Validation machine passée : volume recréé via `down -v` (il était prouvé vide : aucune relation, aucun utilisateur applicatif), initdb jouée, table + rôle + 11 lignes vérifiés, `SELECT` OK et `INSERT` refusé en `SET ROLE yasna_readonly`, `/health` → HTTP 200 en tant que `yasna_readonly`.
+  - `.gitattributes` ajouté ensuite (`*.sh` et `*.sql` forcés en LF) : les scripts d'init avaient été écrits en CRLF par Windows, d'où l'échec `/bin/bash^M: bad interpreter` du premier initdb.
 
 ### Pas encore fait
 
