@@ -61,7 +61,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Entrée unique : `https://127.0.0.1` (nginx, TLS auto-signé, headers de sécurité, redirection HTTP→HTTPS) — Streamlit n'a plus de port direct, l'authentification OIDC est obligatoire.
   - OIDC générique : Keycloak (realm `yasna` importé, secret client par variable d'environnement, HTTPS natif 8443) + oauth2-proxy (session + websockets).
   - LLM : clé personnelle ajoutée par le porteur — `/llm/cadrage` répond 200 ; correction du client (réponses en blocs réflexion+texte → seul le texte final est renvoyé).
-  - Validation machine passée : 6 conteneurs sains, discovery 200, jetons OK (client_credentials + utilisateur démo), chaîne complète vers la page de login en HTTPS.
+  - Validation machine passée : 6 conteneurs sains ; **parcours OIDC complet rejoué en headless** (entrée → login Keycloak → callback → session → page Streamlit authentifiée 200) ; la cause de l'erreur 500 initiale (issuer épinglé par Keycloak à l'URL vue navigateur) corrigée via `KC_HOSTNAME` + mode manuel oauth2-proxy.
 
 ### Pas encore fait
 
@@ -112,9 +112,14 @@ Ajout lié au développement, issu des points de vigilance de la revue (headers 
 1. Service `nginx` (nginx:1.27-alpine) : entrée unique `https://127.0.0.1` — TLS auto-signé (`nginx/gen-cert.sh`, dossier `certs/` gitigné), redirection HTTP→HTTPS, headers de sécurité (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy), websockets streamlit, port 443 sur 127.0.0.1 uniquement.
 2. Service `keycloak` (26.3) : OIDC générique — aucun fournisseur codé en dur (production : IdP de l'administration ou ProConnect). Realm `yasna` importé au démarrage (`--import-realm`), secret client injecté par variable d'environnement (substitution `${...}` du realm JSON — vérifiée), HTTPS natif sur 8443 (même certificat que nginx) pour des pages de login/inscription accessibles au navigateur.
 3. Service `oauth2-proxy` (v7.6.0) : session OIDC devant streamlit — le port direct 8501 n'est plus publié, l'authentification est obligatoire.
-4. Choix techniques notables : healthcheck keycloak sans curl (image minimaliste) = test TCP bash sur 8080, port qui n'accepte les connexions qu'après l'import du realm ; `proxy_redirect` nginx pour réécrire la redirection OIDC vers l'URL keycloak publiée (sinon le navigateur reçoit une URL interne irrésoluble).
+4. Choix techniques notables :
+   - healthcheck keycloak sans curl (image minimaliste) = test TCP bash sur 8080, port qui n'accepte les connexions qu'après l'import du realm ;
+   - `proxy_redirect` nginx : la redirection OIDC pointait vers l'URL interne `keycloak:8080` (irrésoluble pour le navigateur) → réécrite vers l'URL publiée ;
+   - **issuer OIDC** (cause de l'erreur 500 initiale) : Keycloak épingle l'issuer des jetons selon la session de login (vue navigateur) — corrigé via `KC_HOSTNAME=https://127.0.0.1:8443` + oauth2-proxy en mode manuel (`skip-oidc-discovery` : issuer = URL navigateur, token/JWKS = DNS interne) ;
+   - email : `verifyEmail: false` dans le realm + `emailVerified` sur le compte démo (pas de SMTP en PoC) ;
+   - cookies oauth2-proxy volumineux → buffers proxy nginx élargis (sinon 502 « upstream sent too big header »).
 
-**Validation machine passée** : 6 conteneurs sains ; discovery OIDC 200 (interne + publié) ; jeton client_credentials (secret valide) ; utilisateur démo `yasna-demo` créé et authentifié (jeton reçu) ; chaîne complète `https://127.0.0.1` → page de login Keycloak en HTTPS (200) ; HTTP→HTTPS 301 ; 5 headers de sécurité présents.
+**Validation machine passée** : 6 conteneurs sains ; discovery OIDC 200 (interne + publié) ; jeton client_credentials (secret valide) ; utilisateur démo `yasna-demo` créé et authentifié ; **parcours OIDC complet rejoué en headless** : entrée → login Keycloak → callback → session → page Streamlit authentifiée (200) ; HTTP→HTTPS 301 ; 5 headers de sécurité présents.
 
 ## 4. Règles de travail (important)
 
