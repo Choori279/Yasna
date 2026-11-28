@@ -41,10 +41,16 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Compose : montage `./db/init:/docker-entrypoint-initdb.d:ro` ; **l'API se connecte maintenant avec `yasna_readonly`** au lieu du superuser (exigence ANSSI BDD-02 du dépôt : compte applicatif distinct, pas de superutilisateur).
   - Validation machine passée : volume recréé via `down -v` (il était prouvé vide : aucune relation, aucun utilisateur applicatif), initdb jouée, table + rôle + 11 lignes vérifiés, `SELECT` OK et `INSERT` refusé en `SET ROLE yasna_readonly`, `/health` → HTTP 200 en tant que `yasna_readonly`.
   - `.gitattributes` ajouté ensuite (`*.sh` et `*.sql` forcés en LF) : les scripts d'init avaient été écrits en CRLF par Windows, d'où l'échec `/bin/bash^M: bad interpreter` du premier initdb.
+- **Étape 3 terminée et validée (28/11/2026)** :
+  - `streamlit/app.py` : page minimale avec bouton « Vérifier l'API » — Streamlit ne parle qu'à l'API (`API_URL` fournie par le compose, DNS interne Docker), jamais directement à la base.
+  - `streamlit/Dockerfile` + `requirements.txt` épinglés (streamlit 1.41.1, requests 2.32.3), headless, dépendances copiées avant le code.
+  - Compose : service `streamlit`, `depends_on: api`, port 8501 publié sur 127.0.0.1 uniquement ; `.gitkeep` retiré (dossier désormais occupé).
+  - `.gitattributes` élargi aux `.py`, `Dockerfile` et requirements de streamlit (LF durable).
+  - Validation machine passée : image construite, `up -d --wait` sain (db, api, streamlit), page `http://127.0.0.1:8501` → 200, `/health` de l'API joignable depuis le conteneur streamlit via `http://api:8000/health`.
 
 ### Pas encore fait
 
-- Pas d'interface Streamlit (dossier `streamlit/` réservé mais vide), pas d'appel API Mistral. Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
+- Pas d'appel API Mistral. Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
@@ -63,7 +69,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 - Données de seed : synthétiques uniquement.
 - Attention : initdb ne s'exécute que sur un volume vierge (`down -v` puis `up` pour rejouer).
 
-### Étape 3 : Streamlit
+### Étape 3 (terminée et validée le 28/11/2026) : Streamlit
 
 - Service `streamlit` branché sur l'API (jamais directement sur la base).
 - Port publié sur 127.0.0.1 uniquement.
@@ -91,5 +97,5 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
-- Travail du 28/11/2026 : étapes 1 et 2 terminées et validées, commits poussés sur `docs/revue-securite-coherence` (non fusionnés dans `main`).
+- Travail du 28/11/2026 : étapes 1 à 3 terminées et validées, commits poussés sur `docs/revue-securite-coherence` (non fusionnés dans `main`).
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
