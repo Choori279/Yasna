@@ -35,10 +35,15 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Service `api` dans le compose : `depends_on: db` avec `condition: service_healthy`, port 8000 publié sur 127.0.0.1 uniquement.
   - `.env.example` commité (modèle du pattern secrets) ; `.gitignore.txt` corrigé en `.gitignore` (protection de `.env` devenue effective, vérifiée via `git status`).
   - Validation machine passée : `docker compose config` sans erreur, `up -d --build --wait` sain (db et api), `curl http://127.0.0.1:8000/health` → `{"status":"ok","database":"ok"}`.
+- **Étape 2 terminée et validée (28/11/2026)** :
+  - `db/init/01_roles.sh` : crée le rôle LOGIN `yasna_readonly`, mot de passe lu dans l'environnement (un `.sql` ne peut pas lire une variable d'env, d'où ce petit script shell, commité exécutable).
+  - `db/init/02_schema.sql` : table `beneficiaires` (minimisation RGPD : pas de NIR, pas d'adresse), `GRANT SELECT` uniquement, `default_transaction_read_only = on` et `statement_timeout = 5s` sur le rôle, seed synthétique de 11 lignes (emails @example.org) avec 5 anomalies injectées documentées en fin de fichier — mini liste de référence ; le jeu complet avec CDC PARINDIE reste à construire en phase 2 du parcours.
+  - Compose : montage `./db/init:/docker-entrypoint-initdb.d:ro` ; **l'API se connecte maintenant avec `yasna_readonly`** au lieu du superuser (exigence ANSSI BDD-02 du dépôt : compte applicatif distinct, pas de superutilisateur).
+  - Validation machine passée : volume recréé via `down -v` (il était prouvé vide : aucune relation, aucun utilisateur applicatif), initdb jouée, table + rôle + 11 lignes vérifiés, `SELECT` OK et `INSERT` refusé en `SET ROLE yasna_readonly`, `/health` → HTTP 200 en tant que `yasna_readonly`.
 
 ### Pas encore fait
 
-- Pas d'interface Streamlit (dossier `streamlit/` réservé mais vide), pas de schéma SQL initialisé, pas d'appel API Mistral.
+- Pas d'interface Streamlit (dossier `streamlit/` réservé mais vide), pas d'appel API Mistral. Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
@@ -51,7 +56,7 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 **Validation** : `docker compose config` sans erreur, `docker compose up -d --wait` sain, `curl http://127.0.0.1:8000/health` répond OK.
 
-### Étape 2 : SQL d'initialisation
+### Étape 2 (terminée et validée le 28/11/2026) : SQL d'initialisation
 
 - Fichier `.sql` dans `/docker-entrypoint-initdb.d/` monté dans `db` : création du schéma métier + rôle applicatif `yasna_readonly` (principe du moindre privilège, cohérent avec le dossier REFERENCES - SECU & RGPD).
 - Données de seed : synthétiques uniquement.
@@ -85,5 +90,5 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
-- Travail du 28/11/2026 : 5 commits locaux sur la branche `docs/revue-securite-coherence` (gitignore, compose squelette, docs, étape 1, maj de ce document), **non encore poussés** ni fusionnés dans `main`.
+- Travail du 28/11/2026 : étapes 1 et 2 terminées et validées, commits poussés sur `docs/revue-securite-coherence` (non fusionnés dans `main`).
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
