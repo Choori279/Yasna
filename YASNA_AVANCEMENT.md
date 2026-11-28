@@ -57,12 +57,17 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Conteneurs en utilisateur non-root `appuser` (ANSSI ARCH-05), vérifié (`id -u` = 1000 sur api et streamlit) ; `.dockerignore` dans les deux images (jamais de `.env` ni de venv dans les contextes de build).
   - `INSTALL.md` : guide d'installation locale + lien depuis le README.
   - Pattern secrets vérifié : `.env` jamais apparu dans l'historique git, aucun secret en dur, variables interpolées partout.
+- **Étape 6 terminée et validée (28/11/2026 — ajout lié au développement)** :
+  - Entrée unique : `https://127.0.0.1` (nginx, TLS auto-signé, headers de sécurité, redirection HTTP→HTTPS) — Streamlit n'a plus de port direct, l'authentification OIDC est obligatoire.
+  - OIDC générique : Keycloak (realm `yasna` importé, secret client par variable d'environnement, HTTPS natif 8443) + oauth2-proxy (session + websockets).
+  - LLM : clé personnelle ajoutée par le porteur — `/llm/cadrage` répond 200 ; correction du client (réponses en blocs réflexion+texte → seul le texte final est renvoyé).
+  - Validation machine passée : 6 conteneurs sains, discovery 200, jetons OK (client_credentials + utilisateur démo), chaîne complète vers la page de login en HTTPS.
 
 ### Pas encore fait
 
-- La clé API Mistral personnelle à renseigner dans `.env` (`LLM_API_KEY=`) pour rendre la fonctionnalité LLM pleinement opérationnelle.
 - Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
-- L'étape 6 (reverse proxy nginx + authentification OIDC — **ajout lié au développement**, voir roadmap) n'est pas commencée.
+- Les 8 phases métier du parcours (cadrage figé, analyse SELECT contrôlée, revue décisionnelle…) : le socle technique est prêt (étapes 1-6), la fonctionnalité métier reste à construire.
+- À savoir : l'utilisateur de démo (`yasna-demo`) vit dans la base interne H2 de Keycloak (mode dev) et disparaît si le conteneur est recréé — utiliser l'auto-inscription ou relancer `bash keycloak/create-demo-user.sh`.
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
@@ -100,15 +105,16 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 - Vérification finale du pattern secrets : `.env` jamais apparu dans l'historique git, aucun secret en dur dans le code, variables interpolées depuis `.env` partout.
 - Validation machine passée : conteneurs sains, `/health` → 200, page Streamlit → 200.
 
-### Étape 6 (ajout du 28/11/2026 — ajout lié au développement) : reverse proxy nginx + authentification OIDC
+### Étape 6 (terminée et validée le 28/11/2026 — ajout lié au développement) : reverse proxy nginx + authentification OIDC
 
-Ajout en cours de construction, issu des points de vigilance de la revue (headers de sécurité, authentification) : la spécification met ces éléments dans le périmètre PoC, la roadmap initiale (étapes 1-5) ne les prévoyait pas.
+Ajout lié au développement, issu des points de vigilance de la revue (headers de sécurité, authentification) : la spécification met ces éléments dans le périmètre PoC, la roadmap initiale (étapes 1-5) ne les prévoyait pas.
 
-1. Service `nginx` : reverse proxy devant streamlit — TLS (certificat auto-signé pour le PoC), headers de sécurité (CSP, HSTS, X-Frame-Options, X-Content-Type-Options), ports publiés sur 127.0.0.1 uniquement.
-2. Service `keycloak` : authentification OIDC générique — aucun fournisseur codé en dur (production : IdP de l'administration ou ProConnect).
-3. uvicorn derrière le proxy : `--proxy-headers` + `--forwarded-allow-ips`.
+1. Service `nginx` (nginx:1.27-alpine) : entrée unique `https://127.0.0.1` — TLS auto-signé (`nginx/gen-cert.sh`, dossier `certs/` gitigné), redirection HTTP→HTTPS, headers de sécurité (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy), websockets streamlit, port 443 sur 127.0.0.1 uniquement.
+2. Service `keycloak` (26.3) : OIDC générique — aucun fournisseur codé en dur (production : IdP de l'administration ou ProConnect). Realm `yasna` importé au démarrage (`--import-realm`), secret client injecté par variable d'environnement (substitution `${...}` du realm JSON — vérifiée), HTTPS natif sur 8443 (même certificat que nginx) pour des pages de login/inscription accessibles au navigateur.
+3. Service `oauth2-proxy` (v7.6.0) : session OIDC devant streamlit — le port direct 8501 n'est plus publié, l'authentification est obligatoire.
+4. Choix techniques notables : healthcheck keycloak sans curl (image minimaliste) = test TCP bash sur 8080, port qui n'accepte les connexions qu'après l'import du realm ; `proxy_redirect` nginx pour réécrire la redirection OIDC vers l'URL keycloak publiée (sinon le navigateur reçoit une URL interne irrésoluble).
 
-**Validation attendue** : page Streamlit accessible en TLS, headers de sécurité présents dans la réponse, connexion OIDC fonctionnelle.
+**Validation machine passée** : 6 conteneurs sains ; discovery OIDC 200 (interne + publié) ; jeton client_credentials (secret valide) ; utilisateur démo `yasna-demo` créé et authentifié (jeton reçu) ; chaîne complète `https://127.0.0.1` → page de login Keycloak en HTTPS (200) ; HTTP→HTTPS 301 ; 5 headers de sécurité présents.
 
 ## 4. Règles de travail (important)
 
@@ -125,5 +131,5 @@ Ajout en cours de construction, issu des points de vigilance de la revue (header
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
-- Travail du 28/11/2026 : étapes 1 à 5 terminées et validées sur la branche de dev `vibe/poc-etapes-1-2-2af435` (rebasée sur `main`, commits de dev uniquement), poussées sur origin — PR de dev ouverte. Étape 6 (nginx + OIDC, **ajout lié au développement**) planifiée, non commencée.
+- Travail du 28/11/2026 : étapes 1 à 6 terminées et validées sur la branche de dev `vibe/poc-etapes-1-2-2af435` (rebasée sur `main`, commits de dev uniquement), poussées sur origin — PR de dev ouverte. La clé Mistral a été ajoutée par le porteur : le LLM répond. Prochain chantier : les phases métier du parcours (phase 1 : cadrage).
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).

@@ -74,4 +74,10 @@ def cadrage(message: str) -> str:
         # reponse non conforme au contrat d'API : erreur propre, pas de 500
         logger.error("LLM : reponse inattendue : %s", exc)
         raise LLMNonDisponible("reponse LLM inattendue") from exc
+    if isinstance(contenu, list):
+        # certains modeles renvoient des blocs types (reflexion + texte) :
+        # ne renvoyer que le texte final au client
+        contenu = "".join(
+            bloc.get("text", "") for bloc in contenu if bloc.get("type") == "text"
+        )
     return contenu

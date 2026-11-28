@@ -4,3 +4,6 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Certificat TLS auto-signe local (cle privee — jamais commitee)
+nginx/certs/
