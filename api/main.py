@@ -10,7 +10,7 @@ import os
 
 import psycopg2
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from llm import LLMNonDisponible, cadrage
 
@@ -49,9 +49,13 @@ def health():
 
 
 class MessageCadrage(BaseModel):
-    """Corps attendu par la route de cadrage."""
+    """Corps attendu par la route de cadrage.
 
-    message: str
+    Taille bornee (skill security-and-hardening : valider toute entree
+    externe a la frontiere) — protege aussi la facturation de l'API LLM.
+    """
+
+    message: str = Field(min_length=1, max_length=4000)
 
 
 @app.post("/llm/cadrage")
