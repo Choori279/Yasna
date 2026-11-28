@@ -41,10 +41,23 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Compose : montage `./db/init:/docker-entrypoint-initdb.d:ro` ; **l'API se connecte maintenant avec `yasna_readonly`** au lieu du superuser (exigence ANSSI BDD-02 du dépôt : compte applicatif distinct, pas de superutilisateur).
   - Validation machine passée : volume recréé via `down -v` (il était prouvé vide : aucune relation, aucun utilisateur applicatif), initdb jouée, table + rôle + 11 lignes vérifiés, `SELECT` OK et `INSERT` refusé en `SET ROLE yasna_readonly`, `/health` → HTTP 200 en tant que `yasna_readonly`.
   - `.gitattributes` ajouté ensuite (`*.sh` et `*.sql` forcés en LF) : les scripts d'init avaient été écrits en CRLF par Windows, d'où l'échec `/bin/bash^M: bad interpreter` du premier initdb.
+- **Étape 3 terminée et validée (28/11/2026)** :
+  - `streamlit/app.py` : page minimale avec bouton « Vérifier l'API » — Streamlit ne parle qu'à l'API (`API_URL` fournie par le compose, DNS interne Docker), jamais directement à la base.
+  - `streamlit/Dockerfile` + `requirements.txt` épinglés (streamlit 1.41.1, requests 2.32.3), headless, dépendances copiées avant le code.
+  - Compose : service `streamlit`, `depends_on: api`, port 8501 publié sur 127.0.0.1 uniquement ; `.gitkeep` retiré (dossier désormais occupé).
+  - Validation machine passée : image construite, `up -d --wait` sain (db, api, streamlit), page `http://127.0.0.1:8501` → 200, `/health` de l'API joignable depuis le conteneur streamlit.
+- **Étape 4 terminée et validée (28/11/2026)** :
+  - `api/llm.py` : client Mistral — config 100 % env (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_CADRAGE`), appel `/v1/chat/completions`, timeout 30 s, journalisation sans la clé ni les en-têtes ; un modèle par tâche (pattern de la spec, `LLM_MODEL_CADRAGE` pour la phase 1).
+  - `api/main.py` : route `POST /llm/cadrage` — erreurs LLM → 503 générique, jamais de clé dans la réponse ni les journaux.
+  - `api/requirements.txt` : requests 2.32.3 (épinglé) ; Dockerfile corrigé (`COPY . .` — il ne copiait que `main.py`, d'où un crash au démarrage).
+  - Points de vigilance de la revue traités : `/health` sans détail psycopg2 dans la réponse (journalisé côté serveur), dollar-quoting du mot de passe dans `01_roles.sh`, `.gitattributes` corrigé (ligne 2 invalide + couverture élargie).
+  - Validation machine passée : conteneurs sains, `/health` → 200, `/llm/cadrage` sans clé → 503 avec message clair, appel Mistral avec clé factice → 401 « Invalid API Key » (réseau + format de requête corrects ; reste la clé personnelle dans `.env`).
 
 ### Pas encore fait
 
-- Pas d'interface Streamlit (dossier `streamlit/` réservé mais vide), pas d'appel API Mistral. Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
+- La clé API Mistral personnelle à renseigner dans `.env` (`LLM_API_KEY=`) pour rendre la fonctionnalité LLM pleinement opérationnelle.
+- Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
+- L'étape 5 (fiabilisation transverse) n'est pas commencée.
 
 ## 3. Roadmap de la phase CONSTRUCTION
 
@@ -63,12 +76,12 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 - Données de seed : synthétiques uniquement.
 - Attention : initdb ne s'exécute que sur un volume vierge (`down -v` puis `up` pour rejouer).
 
-### Étape 3 : Streamlit
+### Étape 3 (terminée et validée le 28/11/2026) : Streamlit
 
 - Service `streamlit` branché sur l'API (jamais directement sur la base).
 - Port publié sur 127.0.0.1 uniquement.
 
-### Étape 4 : intégration LLM
+### Étape 4 (terminée et validée le 28/11/2026) : intégration LLM
 
 - Appel à l'API Mistral depuis `api/` (clé API en variable d'environnement, jamais commitée).
 
@@ -91,5 +104,5 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
 
 - Windows 11, Docker Desktop (WSL2), DBeaver disponible côté hôte (localhost:5432).
 - Repo : `C:\Users\kevin\Yasna`, git poussé sur GitHub.
-- Travail du 28/11/2026 : étapes 1 et 2 terminées et validées, commits poussés sur `docs/revue-securite-coherence` (non fusionnés dans `main`).
+- Travail du 28/11/2026 : étapes 1 à 4 terminées et validées sur la branche de dev `vibe/poc-etapes-1-2-2af435` (rebasée sur `main`, commits de dev uniquement), poussées sur origin. Reste : la clé Mistral dans `.env`, puis l'étape 5 (fiabilisation).
 - Usage : le porteur travaille avec un agent CLI local, l'état du projet est suivi dans sa Knowledge Vibe (ce document en est le pendant technique pour l'agent).
