@@ -1,0 +1,119 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yasna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: yasna
+      POSTGRES_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD}   # passee au script d'init 01_roles.sh
+    ports:
+    - "127.0.0.1:5432:5432"   # cible: hôte:conteneur → fenêtre visible UNIQUEMENT depuis ton propre PC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # scripts d'init, executes UNIQUEMENT sur volume vierge
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yasna -d yasna"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    environment:
+      DB_HOST: db              # DNS interne Docker : nom du service "db", pas localhost
+      DB_PORT: "5432"
+      DB_NAME: yasna
+      DB_USER: yasna_readonly  # compte applicatif minimal, lecture seule (ANSSI BDD-02)
+      DB_PASSWORD: ${POSTGRES_READONLY_PASSWORD}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.mistral.ai}      # API Mistral standard (PoC, donnees fictives)
+      LLM_API_KEY: ${LLM_API_KEY:-}                              # cle personnelle dans .env, jamais commitee
+      LLM_MODEL_CADRAGE: ${LLM_MODEL_CADRAGE:-mistral-large-latest}
+    depends_on:
+      db:
+        condition: service_healthy   # l'api ne demarre que quand db repond a son healthcheck
+    ports:
+    - "127.0.0.1:8000:8000"   # visible UNIQUEMENT depuis ton propre PC, comme pour db
+
+  streamlit:
+    build: ./streamlit
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000   # DNS interne Docker : nom du service "api"
+    depends_on:
+      - api
+    # plus de port publie : l'interface n'est accessible QUE via nginx,
+    # derriere l'authentification OIDC (etape 6)
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    restart: unless-stopped
+    command: start-dev --import-realm --https-certificate-file=/etc/keycloak-certs/yasna.crt --https-certificate-key-file=/etc/keycloak-certs/yasna.key
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Issuer FIGE sur l'URL vue par le navigateur : Keycloak epingle l'iss
+      # des jetons selon la session de login — sans ce fix, le backchannel
+      # (interne) et le frontchannel (navigateur) donnent deux iss differents.
+      KC_HOSTNAME: https://127.0.0.1:8443
+      KC_HOSTNAME_STRICT: "false"   # accepte les requetes backchannel (Host: keycloak:8080)
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}   # substitue dans le realm JSON a l'import
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ./nginx/certs:/etc/keycloak-certs:ro   # meme certificat que nginx (CN=127.0.0.1)
+    ports:
+    - "127.0.0.1:8443:8443"   # https natif : pages de login/inscription atteignables par le navigateur
+    healthcheck:
+      # pas de curl dans l'image keycloak : test TCP pur via bash.
+      # 8080 n'accepte les connexions qu'APRES l'import du realm et le
+      # demarrage complet (constate dans les logs de demarrage).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    restart: unless-stopped
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      # Mode manuel (skip discovery) : l'issuer doit etre l'URL VUE PAR LE
+      # NAVIGATEUR (celle epinglee par keycloak dans les jetons), tandis que
+      # les appels reseau (token, jwks, userinfo) passent par le DNS interne.
+      OAUTH2_PROXY_SKIP_OIDC_DISCOVERY: "true"
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://127.0.0.1:8443/realms/yasna
+      OAUTH2_PROXY_LOGIN_URL: https://127.0.0.1:8443/realms/yasna/protocol/openid-connect/auth
+      OAUTH2_PROXY_REDEEM_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/token
+      OAUTH2_PROXY_OIDC_JWKS_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/certs
+      OAUTH2_PROXY_PROFILE_URL: http://keycloak:8080/realms/yasna/protocol/openid-connect/userinfo
+      OAUTH2_PROXY_CLIENT_ID: yasna-streamlit
+      OAUTH2_PROXY_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET}
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      OAUTH2_PROXY_UPSTREAMS: http://streamlit:8501
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REDIRECT_URL: https://127.0.0.1/oauth2/callback
+      OAUTH2_PROXY_SCOPE: "openid email profile"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - oauth2-proxy
+    ports:
+    - "127.0.0.1:80:80"      # redirection vers HTTPS
+    - "127.0.0.1:443:443"    # entree principale (TLS), uniquement sur ton PC
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+
+volumes:
+  pgdata:

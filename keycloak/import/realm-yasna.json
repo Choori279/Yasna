@@ -1,0 +1,27 @@
+{
+  "realm": "yasna",
+  "enabled": true,
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "verifyEmail": false,
+  "clients": [
+    {
+      "clientId": "yasna-streamlit",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [
+        "https://127.0.0.1/oauth2/callback",
+        "https://localhost/oauth2/callback"
+      ],
+      "webOrigins": [
+        "https://127.0.0.1",
+        "https://localhost"
+      ],
+      "secret": "${KEYCLOAK_CLIENT_SECRET}"
+    }
+  ]
+}
