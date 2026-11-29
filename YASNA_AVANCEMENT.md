@@ -2,7 +2,7 @@
 
 > Document de contexte à destination de l'agent de code local. À déposer à la racine du repo (par ex. `CONTEXTE_PROJET.md`) et à maintenir à jour à la fin de chaque session de travail. L'agent doit le lire au démarrage de chaque session.
 
-**Dernière mise à jour : 28/11/2026**
+**Dernière mise à jour : 29/11/2026**
 
 ## 1. Vue d'ensemble
 
@@ -62,10 +62,15 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - OIDC générique : Keycloak (realm `yasna` importé, secret client par variable d'environnement, HTTPS natif 8443) + oauth2-proxy (session + websockets).
   - LLM : clé personnelle ajoutée par le porteur — `/llm/cadrage` répond 200 ; correction du client (réponses en blocs réflexion+texte → seul le texte final est renvoyé).
   - Validation machine passée : 6 conteneurs sains ; **parcours OIDC complet rejoué en headless** (entrée → login Keycloak → callback → session → page Streamlit authentifiée 200) ; la cause de l'erreur 500 initiale (issuer épinglé par Keycloak à l'URL vue navigateur) corrigée via `KC_HOSTNAME` + mode manuel oauth2-proxy.
+- **CDC PARINDIE reçu et analysé (29/11/2026)** :
+  - `JDD/PARINDIE_CDC_v3.2.docx` : cahier des charges fictif France Travail (FT-DSI-PARINDIE-2026-03, v3.2, avril 2026, 13 sections) — documentation d'entrée du parcours métier. Dossier `JDD/` laissé non suivi (non commité).
+  - Texte extrait et analysé. **Règles métier chiffrées** (futur référentiel de la phase cadrage) : calcul AJ = max(40,4 % × SJR + 12,62 € ; 57 % × SJR), plafond 75 % du SJR, plancher 31,97 € (droits complets) / 20,40 € (partiels), dégressivité −30 % à partir du 183e jour si SJR > 4 855,62 €/mois (exceptions : >57 ans, RQTH, licenciement éco avec PSE homologué ≤ 18 mois), durées 730/913/1 095 j selon âge et affiliation, rechargement ≥ 88 h (150 h annexes VIII/X, contentieux en cours).
+  - **Catalogue d'anomalies legacy documentées (§6 du CDC)** à reproduire dans le seed : ALLOCATAIRES (champ âge figé, civilités non normalisées 'M'/'MME'/'1'/'2'/'99'/NULL, identifiants hétérogènes : 8 chiffres ALEX vs 12 alphanumériques DIANE), DROITS (lien sans clé étrangère vers ALLOCATAIRES, montants brut/net sans règle de dérivation), VERSEMENTS (14 statuts hétérogènes 'PAYE'/'OK'/'KO'/'0'/'1'/'2'/'99'..., montants négatifs), RATTRAPAGES (pas de clé primaire, motif texte libre, liens orphelins), PERIODES_EMPLOI (salaires en francs pré-2002 non convertis). Typologie officielle §8.1 : doublons ~2,3 %, erreur SJR ~1,8 %, erreur durée ~0,7 %, erreur statut ~0,4 %.
+  - **Incohérences volontaires du CDC** (pièges à faire repérer par l'IA de cadrage) : logs 10 ans (§5.3) vs sauvegardes 1 an (§9.3), Oracle 11g en fin de support mais interopérabilité « non précisée », coefficient 2026 « non encore arrêté », tests prévus en production (§11.1), « trimestre validé » explicitement non défini (glossaire).
 
 ### Pas encore fait
 
-- Le jeu de données complet « anomalies injectées + liste de référence » (phase 2 du parcours, CDC PARINDIE) reste à construire — la base n'en contient qu'une mini version.
+- Le jeu de données complet « anomalies injectées + liste de référence » (étape 7, CDC PARINDIE) : **construction déléguée à une autre IA** (décision du porteur du 29/11/2026). Son travail est visible en non-suivi dans le working tree (`db/init/03_parindie_schema.sql`, `db/init/04_parindie_data.sql`) — ne pas y toucher, ne pas les commiter. Un brouillon de l'agent CLI avait écrasé `db/init/02_schema.sql` : **fichier remis à l'état d'origine** (version étape 2, table `beneficiaires` inchangée, HEAD `7c84f38`).
 - Les 8 phases métier du parcours (cadrage figé, analyse SELECT contrôlée, revue décisionnelle…) : le socle technique est prêt (étapes 1-6), la fonctionnalité métier reste à construire.
 - À savoir : l'utilisateur de démo (`yasna-demo`) vit dans la base interne H2 de Keycloak (mode dev) et disparaît si le conteneur est recréé — utiliser l'auto-inscription ou relancer `bash keycloak/create-demo-user.sh`.
 
@@ -120,6 +125,14 @@ Ajout lié au développement, issu des points de vigilance de la revue (headers 
    - cookies oauth2-proxy volumineux → buffers proxy nginx élargis (sinon 502 « upstream sent too big header »).
 
 **Validation machine passée** : 6 conteneurs sains ; discovery OIDC 200 (interne + publié) ; jeton client_credentials (secret valide) ; utilisateur démo `yasna-demo` créé et authentifié ; **parcours OIDC complet rejoué en headless** : entrée → login Keycloak → callback → session → page Streamlit authentifiée (200) ; HTTP→HTTPS 301 ; 5 headers de sécurité présents.
+
+### Étape 7 : données métier PARINDIE (en cours — déléguée à une autre IA)
+
+Ajout lié au développement (29/11/2026) : le CDC PARINDIE v3.2 a été reçu dans `JDD/` et analysé ; il devient la source du jeu de données métier et du référentiel de cadrage. La construction du seed est **déléguée à une autre IA** (décision du porteur) — l'agent CLI n'y travaille pas.
+
+1. Enrichir le seed avec le modèle du CDC §6 : `allocataires`, `droits`, `versements`, `rattrapages`, `periodes_emploi` — en reproduisant volontairement les défauts legacy (pas de clé étrangère, formats d'identifiants hétérogènes, statuts non normalisés, rattrapages sans clé primaire, salaires en francs pré-2002) et la typologie §8.1 (doublons ~2,3 %, SJR ~1,8 %, durées ~0,7 %, statuts ~0,4 %).
+2. Base de connaissance de la phase 1 (cadrage) : les 6 règles chiffrées du CDC §4 + la liste des anomalies attendues + les incohérences volontaires du document à signaler.
+3. Impact : le replay du schéma nécessitera un `down -v` (réinitialisation base + session Keycloak) au moment de la bascule.
 
 ## 4. Règles de travail (important)
 
