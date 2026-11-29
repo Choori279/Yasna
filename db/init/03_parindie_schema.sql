@@ -1,8 +1,3 @@
--- ============================================================
--- Yasna - Schema PARINDIE (CDC v3.2 - Avril 2026)
--- ============================================================
-
--- ENUM Types
 CREATE TYPE statut_allocataire_enum AS ENUM ('actif', 'suspendu', 'clos', 'en_attente', 'radie');
 CREATE TYPE statut_droit_enum AS ENUM ('ouvert', 'en_cours', 'suspendu', 'epuise', 'ferme', 'annule');
 CREATE TYPE statut_versement_enum AS ENUM ('paye', 'en_attente', 'suspendu', 'rejete', 'annule', 'en_cours');
@@ -12,7 +7,6 @@ CREATE TYPE type_contrat_enum AS ENUM ('CDI', 'CDD', 'INTERIM', 'APPRENTISSAGE',
 CREATE TYPE motif_rupture_enum AS ENUM ('licenciement', 'depart_volontaire', 'fin_cdd', 'rupture_conventionnelle', 'retraite', 'invalidite', 'deces', 'autre');
 CREATE TYPE regime_special_enum AS ENUM ('general', 'intermittent_spectacle', 'frontalier', 'agricole', 'expatrie', 'fonction_publique');
 
--- TABLE: ALLOCATAIRES
 CREATE TABLE allocataires (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nom VARCHAR(80) NOT NULL,
@@ -30,14 +24,9 @@ CREATE TABLE allocataires (
     date_inscription DATE NOT NULL,
     date_derniere_actualisation TIMESTAMP NOT NULL DEFAULT now(),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT chk_date_naissance CHECK (date_naissance <= CURRENT_DATE)
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_allocataires_nom_prenom ON allocataires (nom, prenom);
-CREATE INDEX idx_allocataires_identifiant ON allocataires (identifiant_interne);
-
--- TABLE: PERIODES_EMPLOI
 CREATE TABLE periodes_emploi (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     allocataire_id INTEGER NOT NULL,
@@ -53,15 +42,9 @@ CREATE TABLE periodes_emploi (
     valide BOOLEAN NOT NULL DEFAULT TRUE,
     source VARCHAR(20) NOT NULL,
     date_declaration DATE NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT chk_dates_emploi CHECK (date_debut <= COALESCE(date_fin, CURRENT_DATE)),
-    CONSTRAINT chk_salaire_positif CHECK (salaire_brut_total >= 0),
-    CONSTRAINT fk_periodes_emploi_allocataire FOREIGN KEY (allocataire_id) REFERENCES allocataires(id) ON DELETE CASCADE
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_periodes_emploi_allocataire ON periodes_emploi (allocataire_id);
-
--- TABLE: DROITS
 CREATE TABLE droits (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     allocataire_id INTEGER NOT NULL,
@@ -78,18 +61,9 @@ CREATE TABLE droits (
     convention_annee INTEGER NOT NULL,
     agent_instructeur VARCHAR(80),
     date_derniere_mise_a_jour TIMESTAMP NOT NULL DEFAULT now(),
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT chk_dates_droits CHECK (date_ouverture <= COALESCE(date_fin_prevue, CURRENT_DATE)),
-    CONSTRAINT chk_sjr_positif CHECK (salaire_journalier_reference > 0),
-    CONSTRAINT chk_montants_positifs CHECK (montant_journalier_brut > 0 AND montant_journalier_net > 0),
-    CONSTRAINT chk_duree_positive CHECK (duree_initiale_jours > 0),
-    CONSTRAINT fk_droits_allocataire FOREIGN KEY (allocataire_id) REFERENCES allocataires(id) ON DELETE CASCADE
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_droits_allocataire ON droits (allocataire_id);
-CREATE INDEX idx_droits_numero ON droits (numero_droit);
-
--- TABLE: VERSEMENTS
 CREATE TABLE versements (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     droit_id INTEGER NOT NULL,
@@ -100,15 +74,9 @@ CREATE TABLE versements (
     motif VARCHAR(255),
     numero_operation VARCHAR(50),
     date_creation TIMESTAMP NOT NULL DEFAULT now(),
-    date_mise_a_jour TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT chk_date_versement CHECK (date_versement <= CURRENT_DATE),
-    CONSTRAINT chk_montant CHECK (montant != 0),
-    CONSTRAINT fk_versements_droit FOREIGN KEY (droit_id) REFERENCES droits(id) ON DELETE CASCADE
+    date_mise_a_jour TIMESTAMP NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_versements_droit ON versements (droit_id);
-
--- TABLE: RATTRAPAGES
 CREATE TABLE rattrapages (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     versement_id INTEGER NOT NULL,
@@ -121,12 +89,9 @@ CREATE TABLE rattrapages (
     statut VARCHAR(20) NOT NULL DEFAULT 'en_attente' CHECK (statut IN ('en_attente', 'traite', 'annule')),
     agent_responsable VARCHAR(80),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT chk_montant_rattrapage CHECK (montant != 0),
-    CONSTRAINT fk_rattrapages_versement FOREIGN KEY (versement_id) REFERENCES versements(id) ON DELETE CASCADE
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- TABLE: ANOMALIES_DETECTEES
 CREATE TABLE anomalies_detectees (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     table_concernee VARCHAR(50) NOT NULL,
@@ -139,7 +104,11 @@ CREATE TABLE anomalies_detectees (
     detectee_par VARCHAR(50) NOT NULL
 );
 
--- VUES
+CREATE INDEX idx_allocataires_nom_prenom ON allocataires (nom, prenom);
+CREATE INDEX idx_periodes_emploi_allocataire ON periodes_emploi (allocataire_id);
+CREATE INDEX idx_droits_allocataire ON droits (allocataire_id);
+CREATE INDEX idx_versements_droit ON versements (droit_id);
+
 CREATE VIEW vue_droits_actifs AS
 SELECT d.id, d.numero_droit, a.id AS allocataire_id, a.nom, a.prenom, a.identifiant_interne,
        d.date_ouverture, d.date_fin_prevue, d.montant_journalier_net, d.duree_restante_jours,
@@ -152,12 +121,15 @@ SELECT v.id, v.droit_id, d.allocataire_id, a.nom, a.prenom, v.date_versement, v.
 FROM versements v JOIN droits d ON v.droit_id = d.id JOIN allocataires a ON d.allocataire_id = a.id
 WHERE v.statut IN ('en_attente', 'rejete', 'suspendu');
 
--- FONCTIONS
 CREATE OR REPLACE FUNCTION calculer_age(date_naissance DATE) RETURNS INTEGER AS $$
 BEGIN RETURN EXTRACT(YEAR FROM AGE(date_naissance)); END;
 $$ LANGUAGE plpgsql;
 
--- GRANTS
 GRANT USAGE ON SCHEMA public TO yasna_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO yasna_readonly;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO yasna_readonly;
+
+ALTER TABLE periodes_emploi ADD CONSTRAINT fk_periodes_emploi_allocataire FOREIGN KEY (allocataire_id) REFERENCES allocataires(id) ON DELETE CASCADE;
+ALTER TABLE droits ADD CONSTRAINT fk_droits_allocataire FOREIGN KEY (allocataire_id) REFERENCES allocataires(id) ON DELETE CASCADE;
+ALTER TABLE versements ADD CONSTRAINT fk_versements_droit FOREIGN KEY (droit_id) REFERENCES droits(id) ON DELETE CASCADE;
+ALTER TABLE rattrapages ADD CONSTRAINT fk_rattrapages_versement FOREIGN KEY (versement_id) REFERENCES versements(id) ON DELETE CASCADE;
