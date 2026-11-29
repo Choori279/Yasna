@@ -67,11 +67,23 @@ Stack choisie et validée : Postgres est pertinent pour un PoC (SQL standard + c
   - Texte extrait et analysé. **Règles métier chiffrées** (futur référentiel de la phase cadrage) : calcul AJ = max(40,4 % × SJR + 12,62 € ; 57 % × SJR), plafond 75 % du SJR, plancher 31,97 € (droits complets) / 20,40 € (partiels), dégressivité −30 % à partir du 183e jour si SJR > 4 855,62 €/mois (exceptions : >57 ans, RQTH, licenciement éco avec PSE homologué ≤ 18 mois), durées 730/913/1 095 j selon âge et affiliation, rechargement ≥ 88 h (150 h annexes VIII/X, contentieux en cours).
   - **Catalogue d'anomalies legacy documentées (§6 du CDC)** à reproduire dans le seed : ALLOCATAIRES (champ âge figé, civilités non normalisées 'M'/'MME'/'1'/'2'/'99'/NULL, identifiants hétérogènes : 8 chiffres ALEX vs 12 alphanumériques DIANE), DROITS (lien sans clé étrangère vers ALLOCATAIRES, montants brut/net sans règle de dérivation), VERSEMENTS (14 statuts hétérogènes 'PAYE'/'OK'/'KO'/'0'/'1'/'2'/'99'..., montants négatifs), RATTRAPAGES (pas de clé primaire, motif texte libre, liens orphelins), PERIODES_EMPLOI (salaires en francs pré-2002 non convertis). Typologie officielle §8.1 : doublons ~2,3 %, erreur SJR ~1,8 %, erreur durée ~0,7 %, erreur statut ~0,4 %.
   - **Incohérences volontaires du CDC** (pièges à faire repérer par l'IA de cadrage) : logs 10 ans (§5.3) vs sauvegardes 1 an (§9.3), Oracle 11g en fin de support mais interopérabilité « non précisée », coefficient 2026 « non encore arrêté », tests prévus en production (§11.1), « trimestre validé » explicitement non défini (glossaire).
+- **Étape 7 réalisée par une seconde session agent (29/11/2026)** — committée (`5843894`) et poussée par cette session ; revue faite par l'agent CLI :
+  - `db/init/03_parindie_schema.sql` : 6 tables PARINDIE (`allocataires`, `periodes_emploi`, `droits`, `versements`, `rattrapages`, `anomalies_detectees`), 8 types ENUM, FK + CHECK + index, 2 vues (`vue_droits_actifs`, `vue_versements_a_traiter`), fonction `calculer_age` ; table `beneficiaires` (étape 2) conservée pour compatibilité.
+  - `db/init/04_parindie_data.sql` : jeu synthétique (21 allocataires dont régimes spéciaux, travailleur handicapé, senior > 57 ans ; 24 périodes d'emploi ; 21 droits ; 24 versements ; 4 rattrapages) + 9 anomalies injectées tracées dans `anomalies_detectees`.
+  - `PARINDIE_BDD_DOCUMENTATION.md` : documentation du schéma.
+  - Validation machine (faite par l'autre session) : conteneurs healthy après replay, 7 tables créées, lecture `yasna_readonly` OK / écriture refusée, `/health` OK.
+  - **Points de vigilance de la revue (non bloquants, à trancher avant la phase métier)** :
+    1. Choix « état cible » plutôt que « état legacy » : ENUM + CHECK + FK normalisent ce que le CDC §6 présente comme désordre legacy (14 statuts hétérogènes, pas de clé étrangère, rattrapages sans clé primaire) — certaines anomalies du CDC ne peuvent plus être simulées ; la démonstration reposera sur les 9 anomalies injectées.
+    2. `anomalies_detectees` pré-remplie avec les 9 anomalies déjà « détectées par systeme » : l'outil Yasna « redétectera » ce qui est déjà marqué — prévoir de vider cette table au replay ou de la réserver au suivi post-analyse.
+    3. Écart commit/réalité : la fonction `calculer_allocation_journaliere` (formule CDC §4.1) est annoncée dans le message de commit `5843894` mais absente du code (seule `calculer_age` existe).
+    4. L'affirmation « coordonnées bancaires stockées sous forme de hash » ne correspond à rien dans le schéma (aucun champ bancaire ; le rejet bancaire est simulé par un motif).
+    5. Alignement incertain `anomalies_detectees` ↔ lignes (l'anomalie A5 « SJR sans période de référence » pointe le droit 12 alors que le cas visible est le droit 17 / Future Corp, salaire_brut_total 0).
+    6. `ON DELETE CASCADE` sur toutes les FK : pratique en PoC, à requestionner en production (supprimer un allocataire effacerait ses versements).
 
 ### Pas encore fait
 
-- Le jeu de données complet « anomalies injectées + liste de référence » (étape 7, CDC PARINDIE) : **construction déléguée à une autre IA** (décision du porteur du 29/11/2026). Son travail est visible en non-suivi dans le working tree (`db/init/03_parindie_schema.sql`, `db/init/04_parindie_data.sql`) — ne pas y toucher, ne pas les commiter. Un brouillon de l'agent CLI avait écrasé `db/init/02_schema.sql` : **fichier remis à l'état d'origine** (version étape 2, table `beneficiaires` inchangée, HEAD `7c84f38`).
-- Les 8 phases métier du parcours (cadrage figé, analyse SELECT contrôlée, revue décisionnelle…) : le socle technique est prêt (étapes 1-6), la fonctionnalité métier reste à construire.
+- La fonction `calculer_allocation_journaliere` (formule CDC §4.1 : max(40,4 % × SJR + 12,62 € ; 57 % × SJR), plafond, plancher) : annoncée au commit `5843894` mais absente du code — à livrer avec les règles de calcul (dégressivité, rechargement) en phase métier.
+- Les 8 phases métier du parcours (cadrage figé, analyse SELECT contrôlée, revue décisionnelle…) : le socle technique est prêt (étapes 1-6) et le socle données l'est désormais (étape 7), la fonctionnalité métier reste à construire.
 - À savoir : l'utilisateur de démo (`yasna-demo`) vit dans la base interne H2 de Keycloak (mode dev) et disparaît si le conteneur est recréé — utiliser l'auto-inscription ou relancer `bash keycloak/create-demo-user.sh`.
 
 ## 3. Roadmap de la phase CONSTRUCTION
@@ -126,16 +138,17 @@ Ajout lié au développement, issu des points de vigilance de la revue (headers 
 
 **Validation machine passée** : 6 conteneurs sains ; discovery OIDC 200 (interne + publié) ; jeton client_credentials (secret valide) ; utilisateur démo `yasna-demo` créé et authentifié ; **parcours OIDC complet rejoué en headless** : entrée → login Keycloak → callback → session → page Streamlit authentifiée (200) ; HTTP→HTTPS 301 ; 5 headers de sécurité présents.
 
-### Étape 7 : données métier PARINDIE (en cours — déléguée à une autre IA)
+### Étape 7 : données métier PARINDIE (terminée le 29/11/2026 — réalisée par une seconde session agent)
 
-Ajout lié au développement (29/11/2026) : le CDC PARINDIE v3.2 a été reçu dans `JDD/` et analysé ; il devient la source du jeu de données métier et du référentiel de cadrage. La construction du seed est **déléguée à une autre IA** (décision du porteur) — l'agent CLI n'y travaille pas.
+Ajout lié au développement (29/11/2026) : le CDC PARINDIE v3.2 a été reçu dans `JDD/` et analysé ; il devient la source du jeu de données métier et du référentiel de cadrage. La construction a été déléguée à une seconde session agent (décision du porteur) : réalisée, committée (`5843894`) et poussée par cette session, puis revue par l'agent CLI (points de vigilance en section 2).
 
-1. Enrichir le seed avec le modèle du CDC §6 : `allocataires`, `droits`, `versements`, `rattrapages`, `periodes_emploi` — en reproduisant volontairement les défauts legacy (pas de clé étrangère, formats d'identifiants hétérogènes, statuts non normalisés, rattrapages sans clé primaire, salaires en francs pré-2002) et la typologie §8.1 (doublons ~2,3 %, SJR ~1,8 %, durées ~0,7 %, statuts ~0,4 %).
-2. Base de connaissance de la phase 1 (cadrage) : les 6 règles chiffrées du CDC §4 + la liste des anomalies attendues + les incohérences volontaires du document à signaler.
-3. Impact : le replay du schéma nécessitera un `down -v` (réinitialisation base + session Keycloak) au moment de la bascule.
+- Livré : 6 tables PARINDIE + 8 types ENUM + FK/CHECK/index + 2 vues + `calculer_age` (`db/init/03_parindie_schema.sql`) ; jeu synthétique complet + 9 anomalies injectées et tracées (`db/init/04_parindie_data.sql`) ; `PARINDIE_BDD_DOCUMENTATION.md`. Table `beneficiaires` conservée.
+- Impact : le replay du schéma nécessite un `down -v` (réinitialisation base + session Keycloak).
+- Reste de l'étape : la fonction `calculer_allocation_journaliere` (formule CDC §4.1) — annoncée mais non livrée, à coupler aux règles de calcul (dégressivité §4.3, rechargement §4.5) en phase métier.
 
 ## 4. Règles de travail (important)
 
+- **Deux sessions agents travaillent en parallèle sur ce dépôt** (depuis le 29/11/2026) : vérifier `git status` / `git log` juste avant toute action git ; ne jamais `git add -A` ni `git add .` — ajouter uniquement des fichiers nommés ; `git fetch` avant chaque push ; ne pas toucher aux fichiers en cours dans l'autre session.
 - **Le porteur du projet débute** : expliquer chaque fichier créé ou modifié, pas de changement massif non expliqué.
 - Il **lit chaque diff** avant d'accepter : proposer des changements ciblés et lisibles, pas des rewrites complets.
 - Valider machine avant de déclarer une étape finie : `docker compose config` puis `up -d --wait`.
